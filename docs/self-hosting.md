@@ -8,6 +8,10 @@ se administra con la API, la CLI o tu agente. Necesitas una cuenta de Cloudflare
 > El plan gratuito de Workers limita la CPU a 10 ms por petición. Firmar (RSA) y generar el PDF superan
 > ese límite: usa el plan de pago de Workers.
 
+¿Prefieres un clúster de Kubernetes? El repositorio trae un [`Dockerfile`](../Dockerfile) y un chart de
+Helm en [`deploy/helm/openfactura`](../deploy/helm/openfactura/README.md): la misma API corriendo con
+`wrangler dev --local`, sin cuenta de Cloudflare.
+
 ## 1. Base de datos
 
 ```bash

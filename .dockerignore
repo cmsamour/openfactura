@@ -1,0 +1,20 @@
+# Fuera del contexto de `docker build`: dependencias y salidas locales (la imagen las
+# regenera), el historial de git y cualquier secreto local.
+.git
+**/node_modules
+**/dist
+**/.turbo
+**/.wrangler
+**/.astro
+**/coverage
+**/*.log
+**/.env
+**/.env.*
+!**/.env.example
+**/.dev.vars
+**/.dev.vars.*
+!**/.dev.vars.example
+.claude
+.mcp.json
+reference
+tasks
