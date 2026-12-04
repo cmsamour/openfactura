@@ -1,0 +1,90 @@
+# Valores por defecto del chart de Open Factura. Ver README.md para el despliegue.
+
+image:
+  # Upstream no publica imágenes: construya y publique la suya (ver README.md).
+  repository: openfactura
+  # Vacío = appVersion del chart.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# URL pública que la aplicación usa en sus enlaces y cookies (APP_URL). Debe coincidir con la
+# URL por la que se accede.
+appUrl: "http://localhost:8788"
+
+# Variables extra para el Worker, por ejemplo MH_SIMULADO o MH_BASE_URL (ver README.md).
+extraEnv: []
+#  - name: MH_SIMULADO
+#    value: "1"
+
+secrets:
+  # Secret existente con las claves BETTER_AUTH_SECRET, CRED_KEK_V1 y ADMIN_TOKEN. Si se indica,
+  # el chart no crea ningún Secret.
+  existingSecret: ""
+  # Usados sólo si existingSecret está vacío. Para no guardarlos en el repositorio, páselos con
+  # --set-file o use un secreto existente.
+  betterAuthSecret: ""
+  credKekV1: ""
+  adminToken: ""
+
+service:
+  type: ClusterIP
+  port: 8788
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # Requerido si ingress.enabled es true.
+  host: ""
+  # Lista de { secretName, hosts }, como en Kubernetes. Vacía = sin TLS.
+  tls: []
+
+persistence:
+  # Estado de D1 (SQLite) en /data/state. Sin persistencia el estado se pierde al reiniciar.
+  enabled: true
+  # Usa un PVC existente en lugar de crear uno.
+  existingClaim: ""
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 2Gi
+
+networkPolicy:
+  # Restringe quién llega al puerto 8788. La salida no se restringe: el MH se llama desde el Worker.
+  enabled: false
+  # Vacío = cualquier origen. Si se indica, lista de entradas `from` de NetworkPolicy.
+  ingressFrom: []
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    memory: 768Mi
+
+# Arranque lento: la primera vez se aplican las migraciones de D1 y arranca workerd.
+startupProbe:
+  periodSeconds: 5
+  failureThreshold: 60
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL

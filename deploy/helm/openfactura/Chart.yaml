@@ -1,0 +1,9 @@
+apiVersion: v2
+name: openfactura
+description: Open Factura (facturación electrónica de El Salvador) ejecutado con wrangler dev en Kubernetes
+type: application
+version: 0.1.0
+appVersion: "0.3.0"
+home: https://github.com/xaviigna/openfactura
+sources:
+  - https://github.com/xaviigna/openfactura

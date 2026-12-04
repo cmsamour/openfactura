@@ -1,0 +1,14 @@
+Open Factura {{ .Chart.AppVersion }} desplegado como {{ include "openfactura.fullname" . }}.
+
+{{- if and (not .Values.secrets.existingSecret) (or (not .Values.secrets.betterAuthSecret) (not .Values.secrets.credKekV1) (not .Values.secrets.adminToken)) }}
+
+AVISO: faltan secretos. Con secrets.existingSecret vacío, el chart crea el Secret con los valores
+de secrets.*; sin BETTER_AUTH_SECRET, CRED_KEK_V1 y ADMIN_TOKEN el contenedor no arranca. Vea
+README.md, sección "Secretos".
+{{- end }}
+
+Comprobar que el servicio responde:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "openfactura.fullname" . }} {{ .Values.service.port }}:{{ .Values.service.port }}
+  curl -s http://localhost:{{ .Values.service.port }}/api/health
+
+APP_URL es {{ .Values.appUrl }}. Debe ser la URL pública por la que se accede al servicio.
