@@ -478,3 +478,5 @@ export async function generarPdfDte(archivo: Dte & { selloRecibido?: string | nu
   })
   return pdf.save()
 }
+
+export { ANCHO_TICKET_PT, generarTicketTermico, type OpcionesTicket } from './ticket'

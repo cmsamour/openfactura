@@ -400,3 +400,16 @@ Recomendaciones de este proyecto, derivadas de las reglas anteriores:
 - Tamaño mínimo, posición o nivel de corrección del código QR: no se encontró ninguna especificación.
 - Obligación expresa de reemitir la representación gráfica al obtener el sello tras una contingencia: no encontrada; ver sección 6.
 - URL exacta del QR: transcrita de OCR con correcciones; verificar contra el PDF del Manual Técnico, sección 5.
+
+## 12. Ticket térmico de 58 mm
+
+Además del PDF de página, el SDK puede imprimir un ticket para rollo de 58 mm (`generarTicketTermico`
+en `@openfactura/dte/pdf`, y `GET /dte/:codigo/ticket`). Es una impresión de punto de venta, en blanco
+y negro: cada ítem ocupa dos líneas y al pie van el QR de consulta pública y las líneas de firma.
+
+No sustituye la representación gráfica de página. Esa sigue siendo `generarPdfDte` y es la que cumple
+la lista de este documento, incluidas las secciones vacías de clase B/D. El ticket omite esas secciones
+cuando no hay dato, para no gastar rollo, y toma los montos del JSON sin recalcularlos (Anexo I, regla 4).
+Siempre muestra código de generación, número de control, sello de recepción (o «Pendiente» si aún no
+existe, en contingencia) y el QR con la URL del Manual Técnico, sección 5. Con `ambiente = 00` destaca
+que el documento no tiene validez legal.
