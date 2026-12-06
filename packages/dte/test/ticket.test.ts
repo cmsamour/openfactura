@@ -1,9 +1,9 @@
 import { inflateSync } from 'node:zlib'
 import { PDFDocument } from 'pdf-lib'
 import { describe, expect, it } from 'vitest'
-import { construirFactura, urlConsultaPublica, type Dte } from '../src'
+import { construirCreditoFiscal, construirFactura, urlConsultaPublica, type Dte } from '../src'
 import { ANCHO_TICKET_PT, generarTicketTermico } from '../src/pdf'
-import { ctx } from './fixtures'
+import { contribuyente, ctx } from './fixtures'
 
 const A4_ANCHO = 595.28
 
@@ -109,10 +109,11 @@ describe('ticket térmico de 58 mm', () => {
     )
     expect((await PDFDocument.load(bytes, { updateMetadata: false })).getProducer()).toBe('Mi Plataforma')
     const cadenas = cadenasPdf(bytes)
-    expect(cadenas).toContain('Receptor')
-    expect(cadenas).toContain('-')
+    expect(cadenas).not.toContain('Receptor')
+    expect(cadenas).not.toContain('-')
     expect(cadenas.join('\n')).not.toContain('Consumidor')
     expect(cadenas.join('\n')).not.toContain('Juan')
+    expect(cadenas).toContain('Firma del receptor')
   })
 
   it('en contingencia no imprime un sello que no existe', async () => {
@@ -159,6 +160,57 @@ describe('ticket térmico de 58 mm', () => {
     const texto = textoDe(await generarTicketTermico({ ...dte, selloRecibido: 'SELLO' }))
     expect(texto).toContain('Ana Emisora')
     expect(texto).toContain('Luis Receptor')
+  })
+
+  it('en el CCF el tributo va antes del monto total y en la factura el IVA es totalIva', async () => {
+    const ccf = construirCreditoFiscal(ctx(), {
+      receptor: contribuyente,
+      items: [{ descripcion: 'Servicio', cantidad: 1, precioUni: 42.5 }],
+    })
+    const textoCcf = textoDe(await generarTicketTermico({ ...ccf, selloRecibido: 'SELLOCCF' }))
+    const iva = textoCcf.indexOf('Impuesto al Valor Agregado 13%')
+    const sub = textoCcf.indexOf('Sub-Total')
+    const monto = textoCcf.indexOf('Monto total de la operación')
+    expect(iva).toBeGreaterThan(-1)
+    expect(sub).toBeGreaterThan(iva)
+    expect(monto).toBeGreaterThan(iva)
+    expect(textoCcf).toContain('$5.53')
+    expect(textoCcf).toContain('$42.50')
+    expect(textoCcf).toContain('$48.03')
+
+    const fe = construirFactura(ctx(), {
+      items: [{ descripcion: 'Servicio', cantidad: 1, precioUni: 113, tipoItem: 2 }],
+    })
+    const textoFe = textoDe(await generarTicketTermico({ ...fe, selloRecibido: 'SELLOFE' }))
+    const ivaFe = textoFe.indexOf('IVA 13%')
+    const montoFe = textoFe.indexOf('Monto total de la operación')
+    expect(ivaFe).toBeGreaterThan(-1)
+    expect(montoFe).toBeGreaterThan(ivaFe)
+    expect(textoFe).toContain(`$${Number(fe.resumen.totalIva).toFixed(2)}`)
+    expect(textoFe).not.toContain('Impuesto al Valor Agregado 13%')
+  })
+
+  it('parte la URL de consulta en los separadores y no corta un segmento del código de generación', async () => {
+    const codigo = '814500A0-F8D1-4C40-9E19-20F4DC79F875'
+    const dte = construirFactura(ctx(1, { codigoGeneracion: codigo }), {
+      items: [{ descripcion: 'Agua', cantidad: 1, precioUni: 1 }],
+    })
+    const bytes = await generarTicketTermico({ ...dte, selloRecibido: 'SELLO' })
+    const cadenas = cadenasPdf(bytes)
+    const url = urlConsultaPublica('00', codigo, dte.identificacion.fecEmi!)
+    const inicio = cadenas.findIndex((c) => c.startsWith('https://'))
+    expect(inicio).toBeGreaterThanOrEqual(0)
+    let armada = ''
+    const trozos: string[] = []
+    for (let i = inicio; armada.length < url.length; i++) {
+      trozos.push(cadenas[i]!)
+      armada += cadenas[i]
+    }
+    expect(armada).toBe(url)
+    for (const segmento of codigo.split('-')) {
+      expect(trozos.some((t) => t.includes(segmento))).toBe(true)
+    }
+    expect(rectangulos(bytes)).toBeGreaterThan(80)
   })
 
   it('parte el rollo en varias páginas del mismo ancho cuando hay muchos ítems', async () => {

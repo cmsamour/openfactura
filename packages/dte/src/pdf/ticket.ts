@@ -46,6 +46,39 @@ const dinero = (v: unknown) =>
 const numero = (v: unknown) =>
   Number(v ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 8 })
 
+/** Parte una URL después de `?`, `&`, `=` o `-`, para no cortar un segmento del código de generación. */
+function partirEnCortes(url: string, fuente: PDFFont, tamano: number, ancho: number): string[] {
+  const s = limpiar(url).trim()
+  if (!s) return []
+  const trozos: string[] = []
+  let buf = ''
+  for (const ch of s) {
+    buf += ch
+    if (ch === '?' || ch === '&' || ch === '=' || ch === '-') {
+      trozos.push(buf)
+      buf = ''
+    }
+  }
+  if (buf) trozos.push(buf)
+  const lineas: string[] = []
+  let linea = ''
+  for (const trozo of trozos) {
+    if (fuente.widthOfTextAtSize(trozo, tamano) > ancho) {
+      if (linea) lineas.push(linea)
+      linea = ''
+      lineas.push(...partir(trozo, fuente, tamano, ancho))
+      continue
+    }
+    const candidato = linea + trozo
+    if (linea && fuente.widthOfTextAtSize(candidato, tamano) > ancho) {
+      lineas.push(linea)
+      linea = trozo
+    } else linea = candidato
+  }
+  if (linea) lineas.push(linea)
+  return lineas
+}
+
 function partir(texto: string, fuente: PDFFont, tamano: number, ancho: number): string[] {
   const limpio = limpiar(texto).trim()
   if (!limpio) return []
@@ -100,13 +133,12 @@ interface Trazo {
 
 const espacio = (alto: number): Trazo => ({ alto, dibujar() {} })
 
-function texto(
-  valor: string,
+function textoLineas(
+  lineas: string[],
   fuente: PDFFont,
   tam: number,
   alinear: 'izquierda' | 'centro' = 'izquierda',
 ): Trazo {
-  const lineas = partir(valor, fuente, tam, CONTENIDO)
   const paso = tam + 1.7
   return {
     alto: lineas.length * paso,
@@ -118,6 +150,15 @@ function texto(
       })
     },
   }
+}
+
+function texto(
+  valor: string,
+  fuente: PDFFont,
+  tam: number,
+  alinear: 'izquierda' | 'centro' = 'izquierda',
+): Trazo {
+  return textoLineas(partir(valor, fuente, tam, CONTENIDO), fuente, tam, alinear)
 }
 
 /**
@@ -377,6 +418,8 @@ const FILAS_RESUMEN: Array<[clave: string, etiqueta: string, modo: 'siempre' | '
   ['descuExenta', 'Desc. global exentas', 'siHay'],
   ['descuGravada', 'Desc. global gravadas', 'siHay'],
   ['descu', 'Descuento global', 'siHay'],
+  // Misma posición que el PDF de página: el tributo (IVA del CCF) va antes del subtotal y del monto.
+  ['@tributos', '', 'siHay'],
   ['subTotal', 'Sub-Total', 'siempre'],
   ['ivaPerci', 'IVA percibido', 'siHay'],
   ['ivaRete', 'IVA retenido', 'siHay'],
@@ -519,10 +562,10 @@ export async function generarTicketTermico(
   const hora = (id.horEmi ?? id.hTransmision) as string | undefined
   add(fila('Fecha y hora de generación', [fecha, hora].filter(Boolean).join(' ') || '-', normal))
 
+  // Sin receptor (consumidor final) no se imprime la sección, igual que el PDF de página.
   const r = archivo.receptor ?? archivo.sujetoExcluido ?? null
-  add(regla(), texto('Receptor', negrita, 6.4))
-  if (!r) add(texto('-', normal, 6.2))
-  else {
+  if (r) {
+    add(regla(), texto('Receptor', negrita, 6.4))
     if (!vacio(r.nombre)) add(texto(String(r.nombre), negrita, 6.4))
     if (r.nit && !r.numDocumento) add(fila('NIT', String(r.nit), normal))
     else if (r.tipoDocumento || r.numDocumento) {
@@ -572,14 +615,17 @@ export async function generarTicketTermico(
     const final = FINALES.find(([k]) => typeof res[k] === 'number')
     add(regla())
     for (const [clave, etiqueta, modo] of FILAS_RESUMEN) {
+      if (clave === '@tributos') {
+        for (const t of res.tributos ?? []) {
+          add(fila(String(t.descripcion ?? t.codigo ?? 'Tributo'), dinero(t.valor), normal))
+        }
+        continue
+      }
       if (final && clave === final[0]) continue
       const v = res[clave]
       if (typeof v !== 'number') continue
       if (modo === 'siHay' && v === 0) continue
       add(fila(etiqueta, dinero(v), normal))
-    }
-    for (const t of res.tributos ?? []) {
-      add(fila(String(t.descripcion ?? t.codigo ?? 'Tributo'), dinero(t.valor), normal))
     }
     if (final) add(espacio(2), bandaTotal(final[1], dinero(res[final[0]]), negrita))
     if (res.totalLetras) add(espacio(2), texto(String(res.totalLetras), normal, 5.6, 'centro'))
@@ -596,7 +642,12 @@ export async function generarTicketTermico(
   const pie: Trazo[] = [regla(), espacio(2)]
   if (fecha && (id.ambiente === '00' || id.ambiente === '01')) {
     const url = urlConsultaPublica(id.ambiente, id.codigoGeneracion, fecha)
-    pie.push(codigoQr(url), texto(url, normal, 4.6, 'centro'), espacio(2))
+    const tamUrl = 4.6
+    pie.push(
+      codigoQr(url),
+      textoLineas(partirEnCortes(url, normal, tamUrl, CONTENIDO), normal, tamUrl, 'centro'),
+      espacio(2),
+    )
   }
   pie.push(firmas(nombreReceptor, nombreEmisor, normal))
   add(grupo(pie))
